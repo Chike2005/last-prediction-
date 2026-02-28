@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fiesta Prediction</title>
+<style>
+/* Keep your existing styles as-is */
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;600;700&family=DM+Mono:wght@400;500&display=swap');
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0e0f0e;color:#d4cfc8;font-family:'Cormorant Garamond',Georgia,serif;min-height:100vh}
+::-webkit-scrollbar{width:5px}::-webkit-scrollbar-track{background:#111}::-webkit-scrollbar-thumb{background:#5a7a5a;border-radius:3px}
+input{background:#161a16;border:1px solid #2a322a;color:#d4cfc8;padding:13px 16px;font-family:'DM Mono',monospace;font-size:13px;outline:none;width:100%;transition:border .2s;margin-bottom:0}
+input:focus{border-color:#7aad7a}input::placeholder{color:#3a433a}
+.btn-primary{background:linear-gradient(135deg,#4a7a4a,#2d5a2d);color:#d4f0d4;border:none;padding:13px 28px;font-family:'DM Mono',monospace;font-size:12px;font-weight:500;letter-spacing:2px;text-transform:uppercase;cursor:pointer;transition:all .2s;width:100%}
+.btn-primary:hover{background:linear-gradient(135deg,#5a8a5a,#3d6a3d)}
+.btn-primary:disabled{opacity:.5;cursor:not-allowed}
+/* ... rest of your styles remain unchanged ... */
+</style>
+</head>
+<body>
+
+<div id="notif" class="hidden"></div>
+<div id="deposit-modal" class="modal-overlay hidden">
+  <!-- Deposit modal content unchanged -->
+</div>
+
+<!-- AUTH PAGE -->
+<div id="auth-page" class="auth-wrap">
+  <div style="width:100%;max-width:400px">
+    <div style="text-align:center;margin-bottom:44px">
+      <div style="font-size:11px;font-family:'DM Mono',monospace;letter-spacing:6px;color:#3a4a3a;margin-bottom:10px">WELCOME TO</div>
+      <div style="font-size:40px;font-weight:700;color:#d4cfc8;line-height:1.1;letter-spacing:-1px">Fiesta</div>
+      <div style="font-size:40px;font-weight:300;color:#7aad7a;line-height:1.1;letter-spacing:2px">Prediction</div>
+      <div style="height:1px;background:linear-gradient(to right,transparent,#2a4a2a,transparent);margin-top:18px"></div>
+    </div>
+    <div class="card">
+      <div class="flex" style="margin-bottom:24px;border-bottom:1px solid #1e221e">
+        <button class="tab-btn active" id="login-tab" onclick="switchTab('login')">Login</button>
+        <button class="tab-btn" id="register-tab" onclick="switchTab('register')">Register</button>
+      </div>
+      <div class="flex flex-col gap-12">
+        <input type="text" id="auth-username" placeholder="Username" />
+        <input type="password" id="auth-password" placeholder="Password" />
+        <input type="password" id="auth-confirm" placeholder="Confirm password" class="hidden" />
+        <div id="auth-error" style="color:#da5a5a;font-family:'DM Mono',monospace;font-size:11px;display:none"></div>
+        <button class="btn-primary" id="auth-btn" onclick="handleAuth()" style="margin-top:6px">Sign In →</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MAIN APP -->
+<div id="app" class="hidden">
+  <div class="navbar">
+    <div><span style="font-size:18px;font-weight:700">Fiesta </span><span style="font-size:18px;font-weight:300;color:#7aad7a;letter-spacing:1px">Prediction</span></div>
+    <div class="flex gap-8" id="nav-links"></div>
+    <div class="flex" style="align-items:center;gap:12px">
+      <div id="nav-balance" style="font-family:'DM Mono',monospace;font-size:13px"></div>
+      <span id="nav-username" style="font-family:'DM Mono',monospace;font-size:11px;color:#3a433a"></span>
+      <button class="btn-sm" onclick="logout()">Logout</button>
+    </div>
+  </div>
+
+  <!-- HOME PAGE CONTENT UNCHANGED -->
+  <div id="home-page" class="page hidden">
+    <!-- Wallet, Match picks, Stake section, Pending warning -->
+  </div>
+
+  <!-- HISTORY -->
+  <div id="history-page" class="page hidden">
+    <h2 style="font-size:28px;font-weight:600;margin-bottom:6px">Bet <span style="color:#7aad7a">History</span></h2>
+    <div class="divider"></div>
+    <div id="history-content"></div>
+  </div>
+
+  <!-- ADMIN -->
+  <div id="admin-page" class="admin-page hidden">
+    <h2 style="font-size:28px;font-weight:600;margin-bottom:4px">Admin <span style="color:#7aad7a">Panel</span></h2>
+    <div id="user-count" style="font-family:'DM Mono',monospace;font-size:11px;color:#3a433a;margin-bottom:20px"></div>
+    <div class="divider"></div>
+    <div class="flex" style="border-bottom:1px solid #1e221e;margin-bottom:28px">
+      <button class="tab-btn active" id="admin-tab-users" onclick="switchAdminTab('users')">Users & Wallets</button>
+      <button class="tab-btn" id="admin-tab-bets" onclick="switchAdminTab('bets')">Settle Bets</button>
+    </div>
+    <div id="admin-users-content"></div>
+    <div id="admin-bets-content" class="hidden"></div>
+  </div>
+</div>
+
+<script>
+// ----- CONFIG -----
+const ODDS = { home: 2.10, draw: 3.77, away: 3.17 };
+const PICK_LABELS = { home: "St. Dennis", draw: "Draw", away: "St. John Bosco" };
+const ADMIN_USER = "admin";
+const ADMIN_PASS = "admin123";
+
+// ----- LOCAL STATE -----
+let currentUser = null;
+let isAdmin = false;
+let selectedPick = null;
+let authMode = "login";
+let users = {}; // in-memory user store
+
+// ----- AUTH -----
+function handleAuth() {
+  const username = document.getElementById("auth-username").value.trim();
+  const password = document.getElementById("auth-password").value;
+  const confirm = document.getElementById("auth-confirm").value;
+  const errEl = document.getElementById("auth-error");
+  errEl.style.display = "none";
+
+  if (!username || !password) { showError("Please fill all fields."); return; }
+
+  if (username === ADMIN_USER && password === ADMIN_PASS) {
+    currentUser = ADMIN_USER; isAdmin = true;
+    showApp(); return;
+  }
+
+  if (authMode === "login") {
+    if (!users[username] || users[username].password !== password) {
+      showError("Invalid username or password."); return;
+    }
+    currentUser = username; isAdmin = false;
+    showApp();
+  } else {
+    if (password !== confirm) { showError("Passwords do not match."); return; }
+    if (users[username]) { showError("Username already taken."); return; }
+    users[username] = { password, balance: 0, bet: null, createdAt: new Date().toISOString() };
+    currentUser = username; isAdmin = false;
+    showApp();
+    notify("Account created! Make a deposit to start betting.", "success");
+  }
+}
+
+function showError(msg) {
+  const e = document.getElementById("auth-error");
+  e.textContent = "⚠ " + msg; e.style.display = "block";
+}
+
+function showApp() {
+  document.getElementById("auth-page").classList.add("hidden");
+  document.getElementById("app").classList.remove("hidden");
+  document.getElementById("nav-username").textContent = currentUser;
+  const navLinks = document.getElementById("nav-links");
+  if (isAdmin) {
+    navLinks.innerHTML = `<button class="nav-btn active" onclick="showPage('admin')">Admin</button>`;
+    showPage("admin");
+  } else {
+    navLinks.innerHTML = `<button class="nav-btn active" id="nav-bet" onclick="showPage('home')">Bet</button><button class="nav-btn" id="nav-history" onclick="showPage('history')">History</button>`;
+    showPage("home");
+  }
+}
+
+// ----- NAVIGATION -----
+function showPage(page) {
+  ["home-page","history-page","admin-page"].forEach(p => document.getElementById(p).classList.add("hidden"));
+  document.getElementById(page + "-page").classList.remove("hidden");
+}
+
+// ----- PICK & BET -----
+function selectPick(pick) {
+  selectedPick = selectedPick === pick ? null : pick;
+  document.querySelectorAll(".pick-btn").forEach(b => b.classList.remove("selected"));
+  const stakeSection = document.getElementById("stake-section");
+  if (selectedPick) {
+    document.getElementById("pick-" + selectedPick).classList.add("selected");
+    document.getElementById("pick-label").textContent = "Selected: " + PICK_LABELS[selectedPick] + " @ " + ODDS[selectedPick].toFixed(2);
+    stakeSection.classList.remove("hidden");
+    document.getElementById("stake-input").value = "";
+    document.getElementById("potential-display").style.display = "none";
+  } else { stakeSection.classList.add("hidden"); }
+}
+
+function updatePotential() {
+  const val = parseFloat(document.getElementById("stake-input").value);
+  const pot = document.getElementById("potential-display");
+  if (val > 0 && selectedPick) {
+    document.getElementById("potential-amount").textContent = "₦" + (val * ODDS[selectedPick]).toFixed(2);
+    pot.style.display = "block";
+  } else { pot.style.display = "none"; }
+}
+
+function placeBet() {
+  if (!selectedPick) { notify("Select a pick first.", "error"); return; }
+  const stake = parseFloat(document.getElementById("stake-input").value);
+  if (!stake || stake <= 0) { notify("Enter a valid stake.", "error"); return; }
+  const user = users[currentUser];
+  if (stake > user.balance) { notify("Insufficient balance.", "error"); return; }
+  if (user.bet && user.bet.status === "Pending") { notify("You have a pending bet already.", "error"); return; }
+  const odds = ODDS[selectedPick];
+  const newBet = { id: Date.now(), date: new Date().toLocaleString(), pick: PICK_LABELS[selectedPick], odds, stake, potential: +(stake * odds).toFixed(2), status: "Pending" };
+  user.balance -= stake;
+  user.bet = newBet;
+  selectedPick = null;
+  document.querySelectorAll(".pick-btn").forEach(b => b.classList.remove("selected"));
+  document.getElementById("stake-section").classList.add("hidden");
+  notify("Bet placed! Good luck 🤞", "success");
+}
+
+// ----- NOTIFICATIONS -----
+function notify(msg, type) {
+  const el = document.getElementById("notif");
+  el.textContent = msg;
+  el.className = "notif " + type;
+  el.classList.remove("hidden");
+  setTimeout(() => el.classList.add("hidden"), 2500);
+}
+
+function logout() { currentUser = null; isAdmin = false; showPage("home"); document.getElementById("app").classList.add("hidden"); document.getElementById("auth-page").classList.remove("hidden"); }
+</script>
+</body>
+</html>
